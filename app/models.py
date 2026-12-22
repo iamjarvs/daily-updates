@@ -71,6 +71,11 @@ class MentionOut(BaseModel):
     also_listed_on: list[SyndicatedOutlet]
     tags: list[str]
     is_syndicated: bool
+    is_favourite: bool = False
+
+
+class FavouriteToggleRequest(BaseModel):
+    is_favourite: Optional[bool] = None
 
 
 class SyncRunOut(BaseModel):

@@ -845,6 +845,52 @@ select {
   opacity: 0.78;
 }
 
+.mention-card.favourited {
+  border-color: #FCD34D;
+  border-left: 3px solid var(--color-warning-500);
+}
+
+.fav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--color-gray-200);
+  background: var(--color-white);
+  color: var(--color-gray-600, #475467);
+  border-radius: var(--radius-sm);
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.fav-btn:hover {
+  background: var(--color-warning-50);
+  border-color: var(--color-warning-500);
+  color: var(--color-warning-600);
+}
+
+.fav-btn.is-favourite {
+  background: var(--color-warning-50);
+  border-color: var(--color-warning-500);
+  color: var(--color-warning-600);
+}
+
+.fav-btn-icon {
+  padding: 5px 7px;
+}
+
+.table-status-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.data-table tbody tr.row-favourited {
+  background: #FFFDF5;
+}
+
 .mention-top-row {
   display: flex;
   flex-wrap: wrap;

@@ -2,8 +2,9 @@
   const REVIEWED_KEY = "daily_updates_reviewed_v1";
 
   const state = {
-    view: "all", // all | news_press | forums | reddit | linkedin | ai_field_intel | runs
+    view: "all", // all | news_press | forums | reddit | linkedin | ai_field_intel | favourites | runs
     subSource: "all",
+    favouritesOnly: false,
     days: "",
     sort: "published",
     query: "",
@@ -56,6 +57,12 @@
       panelTitle: "AI Cluster Network Automation — Field Intel",
       panelDesc: "Real operator pain points across RoCEv2, InfiniBand, Spectrum-X, SONiC, Cumulus, FRR, NVL72, and multi-tenant GPU networking.",
     },
+    favourites: {
+      title: "Favourites",
+      subtitle: "Your starred mentions and AI Fabric Field Intel items, saved across devices for quick reference.",
+      panelTitle: "Saved Favourites",
+      panelDesc: "Click the star button on any card or table row to add or remove items from your favourites.",
+    },
     runs: {
       title: "Sync Runs",
       subtitle: "History of automated crawls, including items ingested, syndications merged, and duplicates skipped.",
@@ -74,6 +81,8 @@
     refreshBtn: document.getElementById("refresh-btn"),
     sourceFilterSelect: document.getElementById("source-filter-select"),
     sortSelect: document.getElementById("sort-select"),
+    favouritesOnlyWrap: document.getElementById("favourites-only-wrap"),
+    favouritesOnlyToggle: document.getElementById("favourites-only-toggle"),
     hideReviewedToggle: document.getElementById("hide-reviewed-toggle"),
 
     pageTitle: document.getElementById("page-title"),
@@ -99,6 +108,7 @@
     navCountReddit: document.getElementById("nav-count-reddit"),
     navCountLinkedin: document.getElementById("nav-count-linkedin"),
     navCountIntel: document.getElementById("nav-count-intel"),
+    navCountFavourites: document.getElementById("nav-count-favourites"),
     navCountRuns: document.getElementById("nav-count-runs"),
 
     mentionsSection: document.getElementById("mentions-section"),
@@ -141,6 +151,46 @@
     }
     saveReviewedSet();
     renderMentions();
+  }
+
+  async function toggleFavourite(id) {
+    const target = state.mentions.find((m) => m.id === id);
+    if (!target) return;
+    const prev = Boolean(target.is_favourite);
+    const next = !prev;
+
+    // Optimistic UI update
+    target.is_favourite = next;
+    if (state.stats) {
+      state.stats.favourites_total = Math.max(0, (state.stats.favourites_total ?? 0) + (next ? 1 : -1));
+      if (els.navCountFavourites) {
+        els.navCountFavourites.textContent = state.stats.favourites_total;
+      }
+    }
+    if (!next && (state.view === "favourites" || state.favouritesOnly)) {
+      state.mentions = state.mentions.filter((m) => m.id !== id);
+    }
+    renderMentions();
+
+    try {
+      const res = await fetch(`/api/mentions/${id}/favourite`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_favourite: next }),
+      });
+      if (!res.ok) throw new Error("Failed to update favourite");
+      const data = await res.json();
+      if (state.stats && typeof data.favourites_total === "number") {
+        state.stats.favourites_total = data.favourites_total;
+        if (els.navCountFavourites) {
+          els.navCountFavourites.textContent = data.favourites_total;
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      // Roll back by refreshing from server
+      await refreshAll();
+    }
   }
 
   function escapeHtml(value) {
@@ -242,11 +292,17 @@
     els.mentionsTableWrap.classList.add("hidden");
 
     const params = new URLSearchParams();
-    if (state.view === "ai_field_intel") {
+    if (state.view === "favourites") {
+      params.set("favourites_only", "true");
+      if (state.subSource && state.subSource !== "all") {
+        params.set("source", state.subSource);
+      }
+    } else if (state.view === "ai_field_intel") {
       params.set("category", "ai_field_intel");
       if (state.subSource && state.subSource !== "all") {
         params.set("source", state.subSource);
       }
+      if (state.favouritesOnly) params.set("favourites_only", "true");
     } else if (state.view !== "runs") {
       params.set("category", "brand_mention");
       if (state.view === "forums") {
@@ -254,6 +310,7 @@
       } else if (state.view !== "all") {
         params.set("source", state.view);
       }
+      if (state.favouritesOnly) params.set("favourites_only", "true");
     }
     if (state.days) params.set("days", state.days);
     if (state.query.trim()) params.set("q", state.query.trim());
@@ -303,6 +360,9 @@
     els.navCountReddit.textContent = brandReddit;
     els.navCountLinkedin.textContent = brandLinkedin;
     els.navCountIntel.textContent = intelTotal;
+    if (els.navCountFavourites) {
+      els.navCountFavourites.textContent = s.favourites_total ?? 0;
+    }
     els.navCountRuns.textContent = s.total_runs ?? 0;
 
     if (s.latest_run && s.latest_run.completed_at) {
@@ -327,11 +387,13 @@
       els.mentionsEmpty.classList.remove("hidden");
       if (state.query.trim()) {
         els.emptyStateCopy.textContent = `No mentions matched "${state.query.trim()}". Try broadening your search or timeframe.`;
+      } else if (state.view === "favourites" || state.favouritesOnly) {
+        els.emptyStateCopy.textContent = "No favourited posts in this view yet. Click the star button on any item to save it here.";
       } else if (state.hideReviewed && state.mentions.length > 0) {
         els.emptyStateCopy.textContent = "All mentions in this view have been marked as reviewed.";
       } else {
         els.emptyStateCopy.textContent =
-          "New third-party mentions from news outlets, Reddit, and LinkedIn will appear here after the next scheduled check.";
+          "New third-party mentions from news outlets, tech forums, Reddit, and LinkedIn will appear here after the next scheduled check.";
       }
       return;
     }
@@ -353,14 +415,31 @@
         toggleReviewed(Number(btn.getAttribute("data-review-id")));
       });
     });
+
+    document.querySelectorAll("[data-fav-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        toggleFavourite(Number(btn.getAttribute("data-fav-id")));
+      });
+    });
+  }
+
+  function starIconSvg(filled) {
+    return `<svg width="14" height="14" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
   }
 
   function renderMentionCard(item) {
     const isReviewed = state.reviewedIds.has(item.id);
+    const isFav = Boolean(item.is_favourite);
     const also = item.also_listed_on || [];
     const authorHtml = item.author
       ? `<span class="meta-dot">•</span><span class="mention-author">By ${escapeHtml(item.author)}</span>`
       : "";
+    const categoryPillHtml =
+      state.view === "favourites"
+        ? item.category === "ai_field_intel"
+          ? '<span class="badge badge-light-warning">AI Field Intel</span>'
+          : '<span class="badge badge-light-primary">Brand Mention</span>'
+        : "";
 
     const syndicationHtml = also.length
       ? `
@@ -389,9 +468,10 @@
       .join("");
 
     return `
-      <article class="mention-card ${isReviewed ? "reviewed" : ""}">
+      <article class="mention-card ${isReviewed ? "reviewed" : ""} ${isFav ? "favourited" : ""}">
         <div class="mention-top-row">
           <div class="mention-meta-left">
+            ${categoryPillHtml}
             ${sourceBadgeHtml(item.source_type)}
             <span class="mention-outlet">${escapeHtml(item.outlet)}</span>
             ${authorHtml}
@@ -414,6 +494,10 @@
         <div class="mention-footer">
           <div class="mention-tags">${tagsHtml}</div>
           <div class="mention-actions">
+            <button type="button" class="fav-btn ${isFav ? "is-favourite" : ""}" data-fav-id="${item.id}" aria-pressed="${isFav}" title="${isFav ? "Remove from favourites" : "Add to favourites"}">
+              ${starIconSvg(isFav)}
+              <span>${isFav ? "Favourited" : "Favourite"}</span>
+            </button>
             <button type="button" class="review-btn ${isReviewed ? "is-reviewed" : ""}" data-review-id="${item.id}">
               ${isReviewed ? "✓ Reviewed" : "Mark reviewed"}
             </button>
@@ -433,6 +517,7 @@
 
   function renderMentionRow(item) {
     const isReviewed = state.reviewedIds.has(item.id);
+    const isFav = Boolean(item.is_favourite);
     const also = item.also_listed_on || [];
     const alsoSummary = also.length
       ? also
@@ -444,7 +529,7 @@
       : '<span class="mention-date">Single source</span>';
 
     return `
-      <tr>
+      <tr class="${isFav ? "row-favourited" : ""}">
         <td>${sourceBadgeHtml(item.source_type)}</td>
         <td>
           <a class="table-headline" href="${escapeHtml(item.canonical_url)}" target="_blank" rel="noopener noreferrer">
@@ -459,9 +544,14 @@
         <td style="white-space: nowrap;">${escapeHtml(formatDateUK(item.published_at))}</td>
         <td>${alsoSummary}</td>
         <td>
-          <button type="button" class="review-btn ${isReviewed ? "is-reviewed" : ""}" data-review-id="${item.id}">
-            ${isReviewed ? "✓ Reviewed" : "Unread"}
-          </button>
+          <div class="table-status-actions">
+            <button type="button" class="fav-btn fav-btn-icon ${isFav ? "is-favourite" : ""}" data-fav-id="${item.id}" aria-pressed="${isFav}" title="${isFav ? "Remove from favourites" : "Add to favourites"}">
+              ${starIconSvg(isFav)}
+            </button>
+            <button type="button" class="review-btn ${isReviewed ? "is-reviewed" : ""}" data-review-id="${item.id}">
+              ${isReviewed ? "✓ Reviewed" : "Unread"}
+            </button>
+          </div>
         </td>
       </tr>
     `;
@@ -502,8 +592,11 @@
     state.subSource = "all";
     if (els.sourceFilterSelect) {
       els.sourceFilterSelect.value = "all";
-      const showSubFilter = viewName === "ai_field_intel" || viewName === "forums";
+      const showSubFilter = viewName === "ai_field_intel" || viewName === "forums" || viewName === "favourites";
       els.sourceFilterSelect.classList.toggle("hidden", !showSubFilter);
+    }
+    if (els.favouritesOnlyWrap) {
+      els.favouritesOnlyWrap.classList.toggle("hidden", viewName === "favourites");
     }
     const meta = VIEW_META[viewName] || VIEW_META.all;
     els.pageTitle.textContent = meta.title;
@@ -611,6 +704,13 @@
       state.sort = els.sortSelect.value;
       fetchMentions().catch(console.error);
     });
+
+    if (els.favouritesOnlyToggle) {
+      els.favouritesOnlyToggle.addEventListener("change", () => {
+        state.favouritesOnly = els.favouritesOnlyToggle.checked;
+        fetchMentions().catch(console.error);
+      });
+    }
 
     els.hideReviewedToggle.addEventListener("change", () => {
       state.hideReviewed = els.hideReviewedToggle.checked;

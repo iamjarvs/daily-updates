@@ -18,8 +18,9 @@ from app.database import (
     init_db,
     list_mentions,
     list_runs,
+    set_mention_favourite,
 )
-from app.models import IngestBatchRequest, IngestBatchResponse
+from app.models import FavouriteToggleRequest, IngestBatchRequest, IngestBatchResponse
 
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -73,6 +74,7 @@ def api_stats() -> dict[str, object]:
 def api_mentions(
     source: Optional[str] = Query(default="all"),
     category: Optional[str] = Query(default=None),
+    favourites_only: bool = Query(default=False),
     q: Optional[str] = Query(default=None),
     days: Optional[int] = Query(default=None, ge=1, le=365),
     sort: str = Query(default="published", pattern="^(published|discovered)$"),
@@ -82,6 +84,7 @@ def api_mentions(
     items, total = list_mentions(
         source=source,
         category=category,
+        favourites_only=favourites_only,
         query=q,
         days=days,
         sort=sort,
@@ -94,6 +97,19 @@ def api_mentions(
         "limit": limit,
         "offset": offset,
     }
+
+
+@app.post("/api/mentions/{mention_id}/favourite")
+def api_toggle_favourite(
+    mention_id: int,
+    payload: Optional[FavouriteToggleRequest] = None,
+) -> dict[str, object]:
+    desired = payload.is_favourite if payload is not None else None
+    result = set_mention_favourite(mention_id, desired)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mention not found.")
+    is_fav, fav_total = result
+    return {"id": mention_id, "is_favourite": is_fav, "favourites_total": fav_total}
 
 
 @app.get("/api/mentions/index")

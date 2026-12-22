@@ -121,6 +121,21 @@
         </div>
 
         <div class="nav-group">
+          <div class="nav-group-label">Saved</div>
+          <nav class="nav-list">
+            <button type="button" class="menu-item menu-item-inactive" data-view="favourites">
+              <span class="menu-item-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+              </span>
+              <span class="menu-item-text">Favourites</span>
+              <span class="nav-count" id="nav-count-favourites">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="nav-group">
           <div class="nav-group-label">Operations</div>
           <nav class="nav-list">
             <button type="button" class="menu-item menu-item-inactive" data-view="runs">
@@ -298,6 +313,11 @@
                   <option value="published">Newest published</option>
                   <option value="discovered">Recently discovered</option>
                 </select>
+
+                <label class="checkbox-toggle" id="favourites-only-wrap">
+                  <input type="checkbox" id="favourites-only-toggle" />
+                  <span>Favourites only</span>
+                </label>
 
                 <label class="checkbox-toggle">
                   <input type="checkbox" id="hide-reviewed-toggle" />

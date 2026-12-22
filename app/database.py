@@ -79,7 +79,8 @@ def init_db() -> None:
                 story_key TEXT,
                 also_listed_on TEXT NOT NULL DEFAULT '[]',
                 tags TEXT NOT NULL DEFAULT '[]',
-                is_syndicated INTEGER NOT NULL DEFAULT 0
+                is_syndicated INTEGER NOT NULL DEFAULT 0,
+                is_favourite INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE INDEX IF NOT EXISTS idx_mentions_published_at ON mentions(published_at DESC);
@@ -105,7 +106,10 @@ def init_db() -> None:
         cols = {row["name"] for row in conn.execute("PRAGMA table_info(mentions)").fetchall()}
         if "category" not in cols:
             conn.execute("ALTER TABLE mentions ADD COLUMN category TEXT NOT NULL DEFAULT 'brand_mention'")
+        if "is_favourite" not in cols:
+            conn.execute("ALTER TABLE mentions ADD COLUMN is_favourite INTEGER NOT NULL DEFAULT 0")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_mentions_category ON mentions(category)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_mentions_is_favourite ON mentions(is_favourite)")
 
 
 def _utc_now_iso() -> str:
@@ -131,6 +135,7 @@ def _row_to_mention(row: sqlite3.Row) -> MentionOut:
         also_listed_on=also,
         tags=raw_tags,
         is_syndicated=bool(row["is_syndicated"]) or len(also) > 0,
+        is_favourite=bool(row["is_favourite"]) if "is_favourite" in row.keys() else False,
     )
 
 
@@ -364,6 +369,7 @@ def ingest_batch(payload: IngestBatchRequest) -> IngestBatchResponse:
 def list_mentions(
     source: str | None = None,
     category: str | None = None,
+    favourites_only: bool = False,
     query: str | None = None,
     days: int | None = None,
     sort: str = "published",
@@ -372,6 +378,9 @@ def list_mentions(
 ) -> tuple[list[MentionOut], int]:
     clauses: list[str] = []
     params: list[object] = []
+
+    if favourites_only:
+        clauses.append("is_favourite = 1")
 
     if category and category != "all":
         clauses.append("category = ?")
@@ -464,6 +473,7 @@ def get_stats() -> dict[str, object]:
             "SELECT category, source_type, COUNT(*) AS cnt FROM mentions GROUP BY category, source_type"
         ).fetchall()
         syndicated_rows = conn.execute("SELECT also_listed_on FROM mentions WHERE is_syndicated = 1").fetchall()
+        favourites_total = conn.execute("SELECT COUNT(*) FROM mentions WHERE is_favourite = 1").fetchone()[0]
         latest_run = conn.execute("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1").fetchone()
         total_runs = conn.execute("SELECT COUNT(*) FROM sync_runs").fetchone()[0]
 
@@ -501,6 +511,7 @@ def get_stats() -> dict[str, object]:
         "news_and_press": brand_by_source["news"] + brand_by_source["press_release"],
         "brand_forums_total": int(brand_forums),
         "all_forums_total": int(all_forums),
+        "favourites_total": int(favourites_total),
         "syndicated_pickups_consolidated": int(extra_pickups),
         "total_runs": int(total_runs),
         "latest_run": _row_to_run(latest_run).model_dump() if latest_run else None,
@@ -514,6 +525,17 @@ def list_runs(limit: int = 50) -> list[SyncRunOut]:
             (limit,),
         ).fetchall()
     return [_row_to_run(r) for r in rows]
+
+
+def set_mention_favourite(mention_id: int, is_favourite: bool | None = None) -> tuple[bool, int] | None:
+    with get_conn() as conn:
+        row = conn.execute("SELECT is_favourite FROM mentions WHERE id = ?", (mention_id,)).fetchone()
+        if not row:
+            return None
+        new_val = (1 if is_favourite else 0) if is_favourite is not None else (0 if row["is_favourite"] else 1)
+        conn.execute("UPDATE mentions SET is_favourite = ? WHERE id = ?", (new_val, mention_id))
+        fav_total = conn.execute("SELECT COUNT(*) FROM mentions WHERE is_favourite = 1").fetchone()[0]
+        return bool(new_val), int(fav_total)
 
 
 def delete_mention(mention_id: int) -> bool:
