@@ -4,7 +4,22 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
-SourceType = Literal["news", "press_release", "reddit", "linkedin"]
+CategoryType = Literal["brand_mention", "ai_field_intel"]
+
+SourceType = Literal[
+    "news",
+    "press_release",
+    "reddit",
+    "linkedin",
+    "hackernews",
+    "nvidia_forum",
+    "github",
+    "lobsters",
+    "k8s_discuss",
+    "nanog",
+    "neteng_se",
+    "forum",
+]
 
 
 class SyndicatedOutlet(BaseModel):
@@ -16,6 +31,7 @@ class MentionIn(BaseModel):
     title: str = Field(..., min_length=3, max_length=400)
     url: str = Field(..., min_length=8, max_length=2048)
     source_type: SourceType
+    category: CategoryType = "brand_mention"
     outlet: str = Field(..., min_length=1, max_length=160)
     author: Optional[str] = Field(default=None, max_length=160)
     summary: str = Field(default="", max_length=2000)
@@ -45,6 +61,7 @@ class MentionOut(BaseModel):
     canonical_url: str
     title: str
     source_type: SourceType
+    category: CategoryType
     outlet: str
     author: Optional[str]
     summary: str

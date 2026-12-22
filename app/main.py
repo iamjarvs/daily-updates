@@ -72,13 +72,22 @@ def api_stats() -> dict[str, object]:
 @app.get("/api/mentions")
 def api_mentions(
     source: Optional[str] = Query(default="all"),
+    category: Optional[str] = Query(default=None),
     q: Optional[str] = Query(default=None),
     days: Optional[int] = Query(default=None, ge=1, le=365),
     sort: str = Query(default="published", pattern="^(published|discovered)$"),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, object]:
-    items, total = list_mentions(source=source, query=q, days=days, sort=sort, limit=limit, offset=offset)
+    items, total = list_mentions(
+        source=source,
+        category=category,
+        query=q,
+        days=days,
+        sort=sort,
+        limit=limit,
+        offset=offset,
+    )
     return {
         "items": [item.model_dump() for item in items],
         "total": total,

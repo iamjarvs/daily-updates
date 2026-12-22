@@ -600,6 +600,17 @@ select {
   box-shadow: var(--shadow-xs);
 }
 
+.kpi-card-clickable {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.kpi-card-clickable:hover {
+  border-color: var(--color-coral-200);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
 .kpi-top {
   display: flex;
   align-items: center;

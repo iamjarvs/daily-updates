@@ -29,7 +29,7 @@
           </span>
           <span class="brand-text">
             <span class="brand-name">Daily Updates</span>
-            <span class="brand-sub">Mentions Monitor</span>
+            <span class="brand-sub">Mentions &amp; Field Intel</span>
           </span>
         </a>
         <button id="mobile-close-btn" class="icon-btn mobile-only" type="button" aria-label="Close navigation">
@@ -42,7 +42,7 @@
 
       <div class="sidebar-scroll">
         <div class="nav-group">
-          <div class="nav-group-label">Feeds</div>
+          <div class="nav-group-label">Brand Mentions</div>
           <nav class="nav-list">
             <button type="button" class="menu-item menu-item-active" data-view="all">
               <span class="menu-item-icon">
@@ -70,6 +70,17 @@
               <span class="nav-count" id="nav-count-news">0</span>
             </button>
 
+            <button type="button" class="menu-item menu-item-inactive" data-view="forums">
+              <span class="menu-item-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="16 18 22 12 16 6"></polyline>
+                  <polyline points="8 6 2 12 8 18"></polyline>
+                </svg>
+              </span>
+              <span class="menu-item-text">Tech Forums &amp; GitHub</span>
+              <span class="nav-count" id="nav-count-forums">0</span>
+            </button>
+
             <button type="button" class="menu-item menu-item-inactive" data-view="reddit">
               <span class="menu-item-icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -90,6 +101,21 @@
               </span>
               <span class="menu-item-text">LinkedIn</span>
               <span class="nav-count" id="nav-count-linkedin">0</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">Field Intelligence</div>
+          <nav class="nav-list">
+            <button type="button" class="menu-item menu-item-inactive" data-view="ai_field_intel">
+              <span class="menu-item-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+                </svg>
+              </span>
+              <span class="menu-item-text">AI Fabric Field Intel</span>
+              <span class="nav-count" id="nav-count-intel">0</span>
             </button>
           </nav>
         </div>
@@ -185,7 +211,7 @@
 
           <!-- KPI Cards -->
           <section class="kpi-grid" aria-label="Overview metrics">
-            <article class="kpi-card">
+            <article class="kpi-card kpi-card-clickable" data-jump-view="all">
               <div class="kpi-top">
                 <div class="kpi-icon kpi-icon-coral">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -195,11 +221,11 @@
                 </div>
                 <span class="badge badge-light-primary" id="kpi-24h-badge">+0 in 24h</span>
               </div>
-              <div class="kpi-label">Unique Third-Party Mentions</div>
+              <div class="kpi-label">Brand Mentions</div>
               <div class="kpi-value" id="kpi-total">0</div>
             </article>
 
-            <article class="kpi-card">
+            <article class="kpi-card kpi-card-clickable" data-jump-view="news_press">
               <div class="kpi-top">
                 <div class="kpi-icon kpi-icon-info">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -213,32 +239,31 @@
               <div class="kpi-value" id="kpi-news">0</div>
             </article>
 
-            <article class="kpi-card">
+            <article class="kpi-card kpi-card-clickable" data-jump-view="ai_field_intel">
               <div class="kpi-top">
                 <div class="kpi-icon kpi-icon-warning">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
                   </svg>
                 </div>
-                <span class="badge badge-light-warning">Community</span>
+                <span class="badge badge-light-warning" id="kpi-intel-badge">Practitioner Signal</span>
               </div>
-              <div class="kpi-label">Reddit Mentions</div>
-              <div class="kpi-value" id="kpi-reddit">0</div>
+              <div class="kpi-label">AI Fabric Field Intel</div>
+              <div class="kpi-value" id="kpi-intel">0</div>
             </article>
 
-            <article class="kpi-card">
+            <article class="kpi-card kpi-card-clickable" data-jump-view="linkedin">
               <div class="kpi-top">
                 <div class="kpi-icon kpi-icon-success">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z"></path>
-                    <rect x="2" y="9" width="4" height="12"></rect>
-                    <circle cx="4" cy="4" r="2"></circle>
+                    <polyline points="16 18 22 12 16 6"></polyline>
+                    <polyline points="8 6 2 12 8 18"></polyline>
                   </svg>
                 </div>
-                <span class="badge badge-light-success">Social</span>
+                <span class="badge badge-light-success">Social &amp; Forums</span>
               </div>
-              <div class="kpi-label">LinkedIn Posts</div>
-              <div class="kpi-value" id="kpi-linkedin">0</div>
+              <div class="kpi-label">Community &amp; Social</div>
+              <div class="kpi-value" id="kpi-community">0</div>
             </article>
           </section>
 
@@ -251,6 +276,17 @@
               </div>
 
               <div class="panel-controls">
+                <select id="source-filter-select" class="select-input hidden" aria-label="Filter by source">
+                  <option value="all">All sources</option>
+                  <option value="hackernews">Hacker News</option>
+                  <option value="nvidia_forum">NVIDIA Forums</option>
+                  <option value="github">GitHub Issues &amp; Discussions</option>
+                  <option value="linkedin">LinkedIn</option>
+                  <option value="nanog_neteng">NANOG &amp; NetEng SE</option>
+                  <option value="k8s_lobsters">K8s Discuss &amp; Lobste.rs</option>
+                  <option value="news">Editorial &amp; Postmortems</option>
+                </select>
+
                 <div class="segmented" role="group" aria-label="Timeframe filter">
                   <button type="button" class="seg-btn seg-active" data-days="">All</button>
                   <button type="button" class="seg-btn" data-days="1">24h</button>

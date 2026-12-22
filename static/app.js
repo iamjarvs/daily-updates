@@ -2,7 +2,8 @@
   const REVIEWED_KEY = "daily_updates_reviewed_v1";
 
   const state = {
-    view: "all", // all | news_press | reddit | linkedin | runs
+    view: "all", // all | news_press | forums | reddit | linkedin | ai_field_intel | runs
+    subSource: "all",
     days: "",
     sort: "published",
     query: "",
@@ -16,31 +17,50 @@
 
   const VIEW_META = {
     all: {
-      title: "All Mentions",
+      title: "All Brand Mentions",
       subtitle:
-        "Third-party news coverage, Reddit discussions, and LinkedIn posts — deduplicated with press syndications consolidated.",
-      panelTitle: "Mentions Feed",
+        "Third-party news coverage, tech forums, GitHub, Reddit, and LinkedIn posts — deduplicated with press syndications consolidated.",
+      panelTitle: "Brand Mentions Feed",
+      panelDesc: "Showing deduplicated third-party brand mentions only. Official company posts are automatically excluded.",
     },
     news_press: {
       title: "News & Press",
       subtitle:
         "Editorial coverage and press releases picked up by external publications, grouped to avoid syndication clutter.",
       panelTitle: "News & Press Coverage",
+      panelDesc: "Syndicated press wires and partner pickups consolidated into a single card per announcement.",
+    },
+    forums: {
+      title: "Tech Forums & GitHub",
+      subtitle:
+        "Direct brand mentions across Hacker News, NVIDIA Developer Forums, GitHub Issues & Discussions, Lobste.rs, Kubernetes Discuss, NANOG, and Network Engineering SE.",
+      panelTitle: "Tech Forums & GitHub Mentions",
+      panelDesc: "Practitioner and developer discussions referencing the platform across engineering communities.",
     },
     reddit: {
       title: "Reddit",
       subtitle: "Community discussions and threads mentioning the topic across external subreddits.",
       panelTitle: "Reddit Discussions",
+      panelDesc: "External subreddit discussions only (official subreddits and accounts excluded).",
     },
     linkedin: {
       title: "LinkedIn",
       subtitle: "Third-party LinkedIn posts, partner announcements, and practitioner commentary (company posts excluded).",
       panelTitle: "LinkedIn Posts",
+      panelDesc: "External LinkedIn commentary only (official company and team self-posts excluded).",
+    },
+    ai_field_intel: {
+      title: "AI Fabric Field Intel",
+      subtitle:
+        "Practitioner discussions, DIY failures, bugs, and real-world lessons on automating networks for AI/GPU clusters — competitor marketing excluded.",
+      panelTitle: "AI Cluster Network Automation — Field Intel",
+      panelDesc: "Real operator pain points across RoCEv2, InfiniBand, Spectrum-X, SONiC, Cumulus, FRR, NVL72, and multi-tenant GPU networking.",
     },
     runs: {
       title: "Sync Runs",
-      subtitle: "History of automated 24-hour crawls, including items ingested, syndications merged, and duplicates skipped.",
+      subtitle: "History of automated crawls, including items ingested, syndications merged, and duplicates skipped.",
       panelTitle: "Scheduled Sync History",
+      panelDesc: "Audit log of every automated crawl pushed to this portal.",
     },
   };
 
@@ -52,6 +72,7 @@
     mobileClose: document.getElementById("mobile-close-btn"),
     searchInput: document.getElementById("global-search"),
     refreshBtn: document.getElementById("refresh-btn"),
+    sourceFilterSelect: document.getElementById("source-filter-select"),
     sortSelect: document.getElementById("sort-select"),
     hideReviewedToggle: document.getElementById("hide-reviewed-toggle"),
 
@@ -59,6 +80,7 @@
     pageSubtitle: document.getElementById("page-subtitle"),
     breadcrumbCurrent: document.getElementById("breadcrumb-current"),
     panelTitle: document.getElementById("panel-title"),
+    panelDesc: document.getElementById("panel-desc"),
 
     headerSyncText: document.getElementById("header-sync-text"),
     sidebarLastSync: document.getElementById("sidebar-last-sync"),
@@ -67,13 +89,16 @@
     kpi24hBadge: document.getElementById("kpi-24h-badge"),
     kpiNews: document.getElementById("kpi-news"),
     kpiSyndicatedBadge: document.getElementById("kpi-syndicated-badge"),
-    kpiReddit: document.getElementById("kpi-reddit"),
-    kpiLinkedin: document.getElementById("kpi-linkedin"),
+    kpiIntel: document.getElementById("kpi-intel"),
+    kpiIntelBadge: document.getElementById("kpi-intel-badge"),
+    kpiCommunity: document.getElementById("kpi-community"),
 
     navCountAll: document.getElementById("nav-count-all"),
     navCountNews: document.getElementById("nav-count-news"),
+    navCountForums: document.getElementById("nav-count-forums"),
     navCountReddit: document.getElementById("nav-count-reddit"),
     navCountLinkedin: document.getElementById("nav-count-linkedin"),
+    navCountIntel: document.getElementById("nav-count-intel"),
     navCountRuns: document.getElementById("nav-count-runs"),
 
     mentionsSection: document.getElementById("mentions-section"),
@@ -176,6 +201,22 @@
         return '<span class="badge badge-light-warning">Reddit</span>';
       case "linkedin":
         return '<span class="badge badge-light-success">LinkedIn</span>';
+      case "hackernews":
+        return '<span class="badge badge-light-warning">Hacker News</span>';
+      case "nvidia_forum":
+        return '<span class="badge badge-light-success">NVIDIA Forums</span>';
+      case "github":
+        return '<span class="badge badge-light-neutral">GitHub</span>';
+      case "lobsters":
+        return '<span class="badge badge-light-error">Lobste.rs</span>';
+      case "k8s_discuss":
+        return '<span class="badge badge-light-info">K8s Discuss</span>';
+      case "nanog":
+        return '<span class="badge badge-light-info">NANOG</span>';
+      case "neteng_se":
+        return '<span class="badge badge-light-info">NetEng SE</span>';
+      case "forum":
+        return '<span class="badge badge-light-neutral">Tech Forum</span>';
       default:
         return `<span class="badge badge-light-neutral">${escapeHtml(sourceType)}</span>`;
     }
@@ -201,8 +242,18 @@
     els.mentionsTableWrap.classList.add("hidden");
 
     const params = new URLSearchParams();
-    if (state.view !== "all" && state.view !== "runs") {
-      params.set("source", state.view);
+    if (state.view === "ai_field_intel") {
+      params.set("category", "ai_field_intel");
+      if (state.subSource && state.subSource !== "all") {
+        params.set("source", state.subSource);
+      }
+    } else if (state.view !== "runs") {
+      params.set("category", "brand_mention");
+      if (state.view === "forums") {
+        params.set("source", state.subSource && state.subSource !== "all" ? state.subSource : "forums");
+      } else if (state.view !== "all") {
+        params.set("source", state.view);
+      }
     }
     if (state.days) params.set("days", state.days);
     if (state.query.trim()) params.set("q", state.query.trim());
@@ -229,17 +280,29 @@
     const s = state.stats;
     if (!s) return;
 
-    els.kpiTotal.textContent = s.total_mentions ?? 0;
-    els.kpi24hBadge.textContent = `+${s.new_last_24h ?? 0} in 24h`;
-    els.kpiNews.textContent = s.news_and_press ?? 0;
-    els.kpiSyndicatedBadge.textContent = `${s.syndicated_pickups_consolidated ?? 0} pickups grouped`;
-    els.kpiReddit.textContent = s.by_source?.reddit ?? 0;
-    els.kpiLinkedin.textContent = s.by_source?.linkedin ?? 0;
+    const brandTotal = s.brand_mentions_total ?? s.total_mentions ?? 0;
+    const intelTotal = s.ai_field_intel_total ?? 0;
+    const brandNews = s.news_and_press ?? 0;
+    const brandForums = s.brand_forums_total ?? 0;
+    const brandReddit = s.brand_by_source?.reddit ?? s.by_source?.reddit ?? 0;
+    const brandLinkedin = s.brand_by_source?.linkedin ?? s.by_source?.linkedin ?? 0;
+    const allCommunity = (s.all_forums_total ?? 0) + (s.by_source?.reddit ?? 0) + (s.by_source?.linkedin ?? 0);
 
-    els.navCountAll.textContent = s.total_mentions ?? 0;
-    els.navCountNews.textContent = s.news_and_press ?? 0;
-    els.navCountReddit.textContent = s.by_source?.reddit ?? 0;
-    els.navCountLinkedin.textContent = s.by_source?.linkedin ?? 0;
+    els.kpiTotal.textContent = brandTotal;
+    els.kpi24hBadge.textContent = `+${s.brand_new_last_24h ?? s.new_last_24h ?? 0} in 24h`;
+    els.kpiNews.textContent = brandNews;
+    els.kpiSyndicatedBadge.textContent = `${s.syndicated_pickups_consolidated ?? 0} pickups grouped`;
+    els.kpiIntel.textContent = intelTotal;
+    els.kpiIntelBadge.textContent =
+      (s.intel_new_last_24h ?? 0) > 0 ? `+${s.intel_new_last_24h} in 24h` : "Practitioner Signal";
+    els.kpiCommunity.textContent = allCommunity;
+
+    els.navCountAll.textContent = brandTotal;
+    els.navCountNews.textContent = brandNews;
+    els.navCountForums.textContent = brandForums;
+    els.navCountReddit.textContent = brandReddit;
+    els.navCountLinkedin.textContent = brandLinkedin;
+    els.navCountIntel.textContent = intelTotal;
     els.navCountRuns.textContent = s.total_runs ?? 0;
 
     if (s.latest_run && s.latest_run.completed_at) {
@@ -436,11 +499,20 @@
 
   function setView(viewName) {
     state.view = viewName;
+    state.subSource = "all";
+    if (els.sourceFilterSelect) {
+      els.sourceFilterSelect.value = "all";
+      const showSubFilter = viewName === "ai_field_intel" || viewName === "forums";
+      els.sourceFilterSelect.classList.toggle("hidden", !showSubFilter);
+    }
     const meta = VIEW_META[viewName] || VIEW_META.all;
     els.pageTitle.textContent = meta.title;
     els.pageSubtitle.textContent = meta.subtitle;
     els.breadcrumbCurrent.textContent = meta.title;
     els.panelTitle.textContent = meta.panelTitle;
+    if (els.panelDesc && meta.panelDesc) {
+      els.panelDesc.textContent = meta.panelDesc;
+    }
 
     document.querySelectorAll(".menu-item[data-view]").forEach((btn) => {
       const isActive = btn.getAttribute("data-view") === viewName;
@@ -470,6 +542,17 @@
     document.querySelectorAll(".menu-item[data-view]").forEach((btn) => {
       btn.addEventListener("click", () => setView(btn.getAttribute("data-view")));
     });
+
+    document.querySelectorAll("[data-jump-view]").forEach((card) => {
+      card.addEventListener("click", () => setView(card.getAttribute("data-jump-view")));
+    });
+
+    if (els.sourceFilterSelect) {
+      els.sourceFilterSelect.addEventListener("change", () => {
+        state.subSource = els.sourceFilterSelect.value || "all";
+        fetchMentions().catch(console.error);
+      });
+    }
 
     document.querySelector(".brand-lockup")?.addEventListener("click", (e) => {
       e.preventDefault();

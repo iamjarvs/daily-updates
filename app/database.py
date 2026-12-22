@@ -41,6 +41,26 @@ def get_conn() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+FORUM_SOURCE_TYPES = (
+    "hackernews",
+    "nvidia_forum",
+    "github",
+    "lobsters",
+    "k8s_discuss",
+    "nanog",
+    "neteng_se",
+    "forum",
+)
+
+ALL_SOURCE_TYPES = (
+    "news",
+    "press_release",
+    "reddit",
+    "linkedin",
+    *FORUM_SOURCE_TYPES,
+)
+
+
 def init_db() -> None:
     with get_conn() as conn:
         conn.executescript(
@@ -50,6 +70,7 @@ def init_db() -> None:
                 canonical_url TEXT NOT NULL UNIQUE,
                 title TEXT NOT NULL,
                 source_type TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'brand_mention',
                 outlet TEXT NOT NULL,
                 author TEXT,
                 summary TEXT NOT NULL DEFAULT '',
@@ -81,6 +102,10 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_sync_runs_completed_at ON sync_runs(completed_at DESC);
             """
         )
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(mentions)").fetchall()}
+        if "category" not in cols:
+            conn.execute("ALTER TABLE mentions ADD COLUMN category TEXT NOT NULL DEFAULT 'brand_mention'")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_mentions_category ON mentions(category)")
 
 
 def _utc_now_iso() -> str:
@@ -96,6 +121,7 @@ def _row_to_mention(row: sqlite3.Row) -> MentionOut:
         canonical_url=row["canonical_url"],
         title=row["title"],
         source_type=row["source_type"],
+        category=(row["category"] if "category" in row.keys() and row["category"] else "brand_mention"),
         outlet=row["outlet"],
         author=row["author"],
         summary=row["summary"],
@@ -225,12 +251,13 @@ def ingest_batch(payload: IngestBatchRequest) -> IngestBatchResponse:
 
             # 2. Press release / news syndication grouping by story_key or headline similarity
             story_key = (item.story_key or "").strip().lower() or None
+            item_category = item.category or "brand_mention"
             matched_story_row = None
 
             if story_key:
                 matched_story_row = conn.execute(
-                    "SELECT * FROM mentions WHERE story_key = ? ORDER BY id ASC LIMIT 1",
-                    (story_key,),
+                    "SELECT * FROM mentions WHERE story_key = ? AND category = ? ORDER BY id ASC LIMIT 1",
+                    (story_key, item_category),
                 ).fetchone()
 
             if not matched_story_row and item.source_type in ("news", "press_release"):
@@ -239,11 +266,12 @@ def ingest_batch(payload: IngestBatchRequest) -> IngestBatchResponse:
                     """
                     SELECT * FROM mentions
                     WHERE source_type IN ('news', 'press_release')
+                      AND category = ?
                       AND discovered_at >= ?
                     ORDER BY published_at DESC
                     LIMIT 250
                     """,
-                    (cutoff,),
+                    (item_category, cutoff),
                 ).fetchall()
                 for cand in candidates:
                     if titles_represent_same_story(item.title, cand["title"]):
@@ -280,14 +308,15 @@ def ingest_batch(payload: IngestBatchRequest) -> IngestBatchResponse:
             conn.execute(
                 """
                 INSERT INTO mentions (
-                    canonical_url, title, source_type, outlet, author, summary,
+                    canonical_url, title, source_type, category, outlet, author, summary,
                     published_at, discovered_at, story_key, also_listed_on, tags, is_syndicated
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     canon_url,
                     item.title,
                     item.source_type,
+                    item_category,
                     item.outlet,
                     item.author.strip() if item.author else None,
                     item.summary,
@@ -334,6 +363,7 @@ def ingest_batch(payload: IngestBatchRequest) -> IngestBatchResponse:
 
 def list_mentions(
     source: str | None = None,
+    category: str | None = None,
     query: str | None = None,
     days: int | None = None,
     sort: str = "published",
@@ -343,9 +373,21 @@ def list_mentions(
     clauses: list[str] = []
     params: list[object] = []
 
+    if category and category != "all":
+        clauses.append("category = ?")
+        params.append(category)
+
     if source and source != "all":
         if source == "news_press":
             clauses.append("source_type IN ('news', 'press_release')")
+        elif source == "forums":
+            placeholders = ", ".join("?" for _ in FORUM_SOURCE_TYPES)
+            clauses.append(f"source_type IN ({placeholders})")
+            params.extend(FORUM_SOURCE_TYPES)
+        elif source == "nanog_neteng":
+            clauses.append("source_type IN ('nanog', 'neteng_se')")
+        elif source == "k8s_lobsters":
+            clauses.append("source_type IN ('k8s_discuss', 'lobsters')")
         else:
             clauses.append("source_type = ?")
             params.append(source)
@@ -380,7 +422,7 @@ def get_dedup_index(days: int = 60) -> list[dict[str, object]]:
     with get_conn() as conn:
         rows = conn.execute(
             """
-            SELECT id, canonical_url, title, source_type, outlet, story_key, also_listed_on, published_at
+            SELECT id, canonical_url, title, source_type, category, outlet, story_key, also_listed_on, published_at
             FROM mentions
             WHERE discovered_at >= ?
             ORDER BY published_at DESC
@@ -395,6 +437,7 @@ def get_dedup_index(days: int = 60) -> list[dict[str, object]]:
             "canonical_url": r["canonical_url"],
             "title": r["title"],
             "source_type": r["source_type"],
+            "category": r["category"] or "brand_mention",
             "outlet": r["outlet"],
             "story_key": r["story_key"],
             "also_listed_on": [x.get("site") for x in json.loads(r["also_listed_on"] or "[]")],
@@ -409,24 +452,55 @@ def get_stats() -> dict[str, object]:
     with get_conn() as conn:
         total = conn.execute("SELECT COUNT(*) FROM mentions").fetchone()[0]
         last_24h = conn.execute("SELECT COUNT(*) FROM mentions WHERE discovered_at >= ?", (cutoff_24h,)).fetchone()[0]
-        by_source_rows = conn.execute(
-            "SELECT source_type, COUNT(*) AS cnt FROM mentions GROUP BY source_type"
+        brand_last_24h = conn.execute(
+            "SELECT COUNT(*) FROM mentions WHERE category = 'brand_mention' AND discovered_at >= ?",
+            (cutoff_24h,),
+        ).fetchone()[0]
+        intel_last_24h = conn.execute(
+            "SELECT COUNT(*) FROM mentions WHERE category = 'ai_field_intel' AND discovered_at >= ?",
+            (cutoff_24h,),
+        ).fetchone()[0]
+        by_cat_source_rows = conn.execute(
+            "SELECT category, source_type, COUNT(*) AS cnt FROM mentions GROUP BY category, source_type"
         ).fetchall()
         syndicated_rows = conn.execute("SELECT also_listed_on FROM mentions WHERE is_syndicated = 1").fetchall()
         latest_run = conn.execute("SELECT * FROM sync_runs ORDER BY id DESC LIMIT 1").fetchone()
         total_runs = conn.execute("SELECT COUNT(*) FROM sync_runs").fetchone()[0]
 
-    by_source = {"news": 0, "press_release": 0, "reddit": 0, "linkedin": 0}
-    for row in by_source_rows:
-        by_source[row["source_type"]] = int(row["cnt"])
+    by_source = {st: 0 for st in ALL_SOURCE_TYPES}
+    brand_by_source = {st: 0 for st in ALL_SOURCE_TYPES}
+    intel_by_source = {st: 0 for st in ALL_SOURCE_TYPES}
+    by_category = {"brand_mention": 0, "ai_field_intel": 0}
+
+    for row in by_cat_source_rows:
+        cat = row["category"] or "brand_mention"
+        st = row["source_type"]
+        cnt = int(row["cnt"])
+        by_source[st] = by_source.get(st, 0) + cnt
+        by_category[cat] = by_category.get(cat, 0) + cnt
+        if cat == "ai_field_intel":
+            intel_by_source[st] = intel_by_source.get(st, 0) + cnt
+        else:
+            brand_by_source[st] = brand_by_source.get(st, 0) + cnt
 
     extra_pickups = sum(len(json.loads(r["also_listed_on"] or "[]")) for r in syndicated_rows)
+    brand_forums = sum(brand_by_source.get(st, 0) for st in FORUM_SOURCE_TYPES)
+    all_forums = sum(by_source.get(st, 0) for st in FORUM_SOURCE_TYPES)
 
     return {
         "total_mentions": int(total),
         "new_last_24h": int(last_24h),
+        "brand_mentions_total": by_category["brand_mention"],
+        "brand_new_last_24h": int(brand_last_24h),
+        "ai_field_intel_total": by_category["ai_field_intel"],
+        "intel_new_last_24h": int(intel_last_24h),
+        "by_category": by_category,
         "by_source": by_source,
-        "news_and_press": by_source["news"] + by_source["press_release"],
+        "brand_by_source": brand_by_source,
+        "intel_by_source": intel_by_source,
+        "news_and_press": brand_by_source["news"] + brand_by_source["press_release"],
+        "brand_forums_total": int(brand_forums),
+        "all_forums_total": int(all_forums),
         "syndicated_pickups_consolidated": int(extra_pickups),
         "total_runs": int(total_runs),
         "latest_run": _row_to_run(latest_run).model_dump() if latest_run else None,
