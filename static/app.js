@@ -63,6 +63,12 @@
       panelTitle: "Saved Favourites",
       panelDesc: "Click the star button on any card or table row to add or remove items from your favourites.",
     },
+    community: {
+      title: "Community & Social",
+      subtitle: "All LinkedIn posts, Reddit threads, GitHub issues, and engineering forum discussions across both Brand Mentions and AI Fabric Field Intel.",
+      panelTitle: "Community & Social Feed",
+      panelDesc: "Showing all social and technical community items across both Brand Mentions and AI Fabric Field Intel.",
+    },
     runs: {
       title: "Sync Runs",
       subtitle: "History of automated crawls, including items ingested, syndications merged, and duplicates skipped.",
@@ -297,6 +303,9 @@
       if (state.subSource && state.subSource !== "all") {
         params.set("source", state.subSource);
       }
+    } else if (state.view === "community") {
+      params.set("source", state.subSource && state.subSource !== "all" ? state.subSource : "community");
+      if (state.favouritesOnly) params.set("favourites_only", "true");
     } else if (state.view === "ai_field_intel") {
       params.set("category", "ai_field_intel");
       if (state.subSource && state.subSource !== "all") {
@@ -435,7 +444,7 @@
       ? `<span class="meta-dot">•</span><span class="mention-author">By ${escapeHtml(item.author)}</span>`
       : "";
     const categoryPillHtml =
-      state.view === "favourites"
+      state.view === "favourites" || state.view === "community"
         ? item.category === "ai_field_intel"
           ? '<span class="badge badge-light-warning">AI Field Intel</span>'
           : '<span class="badge badge-light-primary">Brand Mention</span>'
@@ -592,7 +601,11 @@
     state.subSource = "all";
     if (els.sourceFilterSelect) {
       els.sourceFilterSelect.value = "all";
-      const showSubFilter = viewName === "ai_field_intel" || viewName === "forums" || viewName === "favourites";
+      const showSubFilter =
+        viewName === "ai_field_intel" ||
+        viewName === "forums" ||
+        viewName === "favourites" ||
+        viewName === "community";
       els.sourceFilterSelect.classList.toggle("hidden", !showSubFilter);
     }
     if (els.favouritesOnlyWrap) {

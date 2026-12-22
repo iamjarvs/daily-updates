@@ -393,6 +393,11 @@ def list_mentions(
             placeholders = ", ".join("?" for _ in FORUM_SOURCE_TYPES)
             clauses.append(f"source_type IN ({placeholders})")
             params.extend(FORUM_SOURCE_TYPES)
+        elif source == "community":
+            community_types = ("reddit", "linkedin", *FORUM_SOURCE_TYPES)
+            placeholders = ", ".join("?" for _ in community_types)
+            clauses.append(f"source_type IN ({placeholders})")
+            params.extend(community_types)
         elif source == "nanog_neteng":
             clauses.append("source_type IN ('nanog', 'neteng_se')")
         elif source == "k8s_lobsters":
